@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EWAI Admin - Approvals</title>
+<style>body{background:#0A0A0F;color:#fff;font-family:system-ui;padding:20px} .card{background:#13131D;border:1px solid #2A2A3A;border-radius:16px;padding:16px;margin-bottom:14px} button{padding:10px 16px;border-radius:999px;border:0;font-weight:700;cursor:pointer} .approve{background:#25D366;color:#fff} .reject{background:#EF4444;color:#fff} .pending{color:#F59E0B;font-weight:800} </style></head>
+<body>
+<h1>EWAI Admin — Payment Approvals 🔐</h1>
+<p style="color:#8E8E93">Only you should open this page. Bookmark it: <b>admin.html</b></p>
+<div id="list">Loading...</div>
+<script>
+function getPending(){ return JSON.parse(localStorage.getItem('ewai_pending_payments')||'[]') }
+function getUsers(){ return JSON.parse(localStorage.getItem('ewai_users')||'[]') }
+function saveUsers(u){ localStorage.setItem('ewai_users',JSON.stringify(u)) }
+function render(){
+  const list = getPending();
+  const el = document.getElementById('list');
+  if(list.length===0){ el.innerHTML='<p style="color:#8E8E93">No pending payments. When a user taps "I\'ve Paid", it will appear here.</p>'; return; }
+  el.innerHTML = list.map((p,i)=>`
+    <div class="card">
+      <b style="font-size:18px">${p.plan} — ₦${Number(p.amount).toLocaleString()}</b>
+      <span class="pending"> • ${p.status.toUpperCase()}</span>
+      <p style="color:#C4B5FD;line-height:1.7;margin-top:8px">
+        Name: <b>${p.name}</b><br>Email: ${p.email}<br>Ref: <b style="color:#D4AF37">${p.ref}</b><br>Account Paid To: ${p.account}<br>Time: ${p.time}
+      </p>
+      <div style="display:flex;gap:10px;margin-top:12px">
+        <button class="approve" onclick="approve(${i})">✅ Approve & Activate</button>
+        <button class="reject" onclick="reject(${i})">❌ Reject</button>
+      </div>
+    </div>`).join('');
+}
+function approve(i){
+  const pending = getPending();
+  const p = pending[i];
+  if(!p) return;
+  const credits = p.plan==='Studio'?50:p.plan==='Pro'?20:5;
+  // 1. Activate the user account
+  let users = getUsers();
+  let u = users.find(x=>x.email===p.email);
+  if(u){ u.paid=true; u.plan=p.plan; u.credits=credits; saveUsers(users); }
+  // If this is the current user on this device, also update their live session
+  if(localStorage.getItem('ewai_current_user')===p.email){
+    localStorage.setItem('ewai_paid','true');
+    localStorage.setItem('ewai_vip',''+(p.plan==='Pro'||p.plan==='Studio'));
+    localStorage.setItem('ewai_credits',''+credits);
+  }
+  localStorage.removeItem('ewai_waiting_ref');
+  localStorage.removeItem('ewai_waiting_plan');
+  pending.splice(i,1);
+  localStorage.setItem('ewai_pending_payments',JSON.stringify(pending));
+  alert('✅ Approved! '+p.email+' activated with '+credits+' credits ('+p.plan+').');
+  render();
+}
+function reject(i){
+  const pending = getPending();
+  const p = pending[i];
+  if(!confirm('Reject payment from '+p.email+'?')) return;
+  pending.splice(i,1);
+  localStorage.setItem('ewai_pending_payments',JSON.stringify(pending));
+  alert('Rejected '+p.ref);
+  render();
+}
+render();
+</script>
+</body></html>
